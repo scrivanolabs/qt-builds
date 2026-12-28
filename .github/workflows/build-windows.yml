@@ -1,6 +1,8 @@
 name: Build Windows Qt
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       revision:
@@ -55,7 +57,7 @@ jobs:
 
   release:
     needs: build
-    if: inputs.revision != ''
+    if: github.event_name == 'workflow_dispatch' && inputs.revision != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
