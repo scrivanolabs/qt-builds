@@ -1,0 +1,79 @@
+name: Build Windows Qt
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Revision for a draft release (leave empty for artifacts only)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-x64-hetzner
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
+          vsversion: '2022'
+
+      - name: Build and package Qt
+        shell: pwsh
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          if ($env:REVISION -and $env:REVISION -notmatch '^[1-9][0-9]*$') {
+            throw 'Revision must be a positive integer.'
+          }
+          $work = Join-Path $env:RUNNER_TEMP "qt-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          # Keep Qt Quick Controls object paths below CMake's Windows limit.
+          New-Item -ItemType Directory -Path $work | Out-Null
+          "QT_WORK=$work" >> $env:GITHUB_ENV
+          $drive = 'Q','R','S','T' | Where-Object { !(Test-Path "${_}:\") } | Select-Object -First 1
+          if (!$drive) { throw 'No free drive letter for the Qt build.' }
+          subst "${drive}:" $work
+          if ($LASTEXITCODE) { throw 'Could not map the Qt build directory.' }
+          try {
+            ./scripts/build-windows.ps1 -WorkDir "${drive}:\qt"
+          } finally {
+            subst "${drive}:" /D
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qt-windows-x64
+          path: ${{ env.QT_WORK }}/qt/dist/*
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: inputs.revision != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qt-windows-x64
+          path: dist
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          version=$(cat qt-version.txt)
+          tag="v${version}-r${REVISION}"
+          gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" \
+            --title "Qt $version for Windows x64 (revision $REVISION)" \
+            --notes "Release SDK built from $GITHUB_SHA."
