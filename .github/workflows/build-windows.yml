@@ -48,7 +48,8 @@ jobs:
           arch: amd64
           vsversion: '2022'
 
-      - name: Build and package Qt
+      - &build-sdk
+        name: Build and package Qt
         shell: pwsh
         env:
           REVISION: ${{ inputs.revision }}
@@ -65,7 +66,12 @@ jobs:
           subst "${drive}:" $work
           if ($LASTEXITCODE) { throw 'Could not map the Qt build directory.' }
           try {
-            ./scripts/build-windows.ps1 -WorkDir "${drive}:\qt"
+            $options = @{}
+            if ($env:GITHUB_JOB -eq 'arm64') {
+              $version = (Get-Content qt-version.txt -Raw).Trim()
+              $options.HostArchive = (Get-Item "host/qt-$version-msvc2022-x64-release.7z").FullName
+            }
+            ./scripts/build-windows.ps1 @options -WorkDir "${drive}:\qt"
           } finally {
             subst "${drive}:" /D
           }
@@ -77,8 +83,41 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  release:
+  arm64:
     needs: build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: qt-windows-x64
+          path: host
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64_arm64
+          vsversion: '2022'
+
+      - name: Use the host SDK version
+        shell: pwsh
+        env:
+          QT_VERSION: ${{ needs.build.outputs.qt_version }}
+        run: Set-Content qt-version.txt $env:QT_VERSION
+
+      - *build-sdk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qt-windows-arm64
+          path: ${{ env.QT_WORK }}/qt/dist/*
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    needs: [build, arm64]
     if: github.event_name == 'workflow_dispatch' && inputs.revision != ''
     runs-on: ubuntu-latest
     permissions:
@@ -89,15 +128,22 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: qt-windows-x64
-          path: dist
+          pattern: qt-windows-*
+          path: artifacts
       - name: Create draft release
         env:
           QT_VERSION: ${{ needs.build.outputs.qt_version }}
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
         run: |
+          mkdir dist
+          for arch in x64 arm64; do
+            src="artifacts/qt-windows-$arch"
+            cp "$src"/*.7z dist/
+            tr -d '\r' < "$src/SHA256SUMS" >> dist/SHA256SUMS
+          done
+          (cd dist && sha256sum --check SHA256SUMS)
           tag="v${QT_VERSION}-r${REVISION}"
           gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" \
-            --title "Qt $QT_VERSION for Windows x64 (revision $REVISION)" \
-            --notes "Release SDK built from $GITHUB_SHA."
+            --title "Qt $QT_VERSION for Windows x64 and ARM64 (revision $REVISION)" \
+            --notes "Release SDKs built from $GITHUB_SHA. Extract to sibling x64 and arm64 folders. Set QT_HOST_PATH to the x64 folder when cross-compiling."
