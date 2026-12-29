@@ -1,0 +1,13 @@
+diff --git a/src/plugins/platforms/windows/qwindowswindow.cpp b/src/plugins/platforms/windows/qwindowswindow.cpp
+index 4cf70fc0..d27d6314 100644
+--- a/src/plugins/platforms/windows/qwindowswindow.cpp
++++ b/src/plugins/platforms/windows/qwindowswindow.cpp
+@@ -679,7 +679,7 @@ static QPoint calcPosition(const QWindow *w, const QWindowCreationContextPtr &co
+ {
+     const QPoint orgPos(context->frameX - invMargins.left(), context->frameY - invMargins.top());
+ 
+-    if (!w || w->type() != Qt::Window)
++    if (!w || w->type() != Qt::Window || !w->supportsOpenGL())
+         return orgPos;
+ 
+     // Workaround for QTBUG-50371
