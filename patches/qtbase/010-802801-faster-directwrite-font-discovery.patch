@@ -1,0 +1,42 @@
+diff --git a/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp b/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp
+index 8dfc693a..9e2769cc 100644
+--- a/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp
++++ b/src/gui/text/windows/qwindowsdirectwritefontdatabase.cpp
+@@ -733,7 +733,7 @@ void QWindowsDirectWriteFontDatabase::populateFontDatabase()
+             if (SUCCEEDED(fontCollection->GetFontFamily(i, &fontFamily))) {
+                 auto registerFamily = [&](const QString &familyName, const QString &styleName) {
+                     Q_UNUSED(styleName);
+-                    if (registeredFamilies.contains(familyName))
++                    if (familyName.isEmpty() || registeredFamilies.contains(familyName))
+                         return;
+                     registeredFamilies.insert(familyName);
+ 
+@@ -771,13 +771,21 @@ void QWindowsDirectWriteFontDatabase::populateFontDatabase()
+                         registerFamily(englishLocaleName, QString{});
+                 }
+ 
+-                for (uint j = 0; j < fontFamily->GetFontCount(); ++j) {
+-                    DirectWriteScope<IDWriteFont3> font;
+-                    if (SUCCEEDED(fontFamily->GetFont(j, &font))) {
+-                        collectAdditionalNames(*font,
+-                                               hasDefaultLocale ? defaultLocale : nullptr,
+-                                               englishLocale,
+-                                               registerFamily);
++                DirectWriteScope<IDWriteFontSet1> fontSet;
++                if (FAILED(fontFamily->GetFontSet(&fontSet)))
++                    continue;
++
++                for (uint j = 0; j < fontSet->GetFontCount(); ++j) {
++                    for (const auto id : { DWRITE_FONT_PROPERTY_ID_WIN32_FAMILY_NAME,
++                                           DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FAMILY_NAME }) {
++                        DirectWriteScope<IDWriteLocalizedStrings> aliases;
++                        BOOL exists;
++                        if (FAILED(fontSet->GetPropertyValues(j, id, &exists, &aliases)) || !exists)
++                            continue;
++
++                        registerFamily(localeString(*aliases, englishLocale), {});
++                        if (hasDefaultLocale)
++                            registerFamily(localeString(*aliases, defaultLocale), {});
+                     }
+                 }
+             }
