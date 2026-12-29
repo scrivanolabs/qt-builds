@@ -35,6 +35,8 @@ if ($HostArchive) {
         '-DCMAKE_SYSTEM_NAME=Windows'
         '-DCMAKE_SYSTEM_PROCESSOR=ARM64'
         '-DQT_QMAKE_TARGET_MKSPEC=win32-arm64-msvc'
+        # The Windows runner's PostgreSQL client library is x64 only.
+        '-DFEATURE_sql_psql=OFF'
         "-DQT_HOST_PATH=$hostDir"
         "-DQT_HOST_PATH_CMAKE_DIR=$hostDir/lib/cmake"
     )
