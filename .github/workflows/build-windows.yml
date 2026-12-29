@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      qt_version:
+        description: Qt version (e.g. 6.12.1, leave empty for qt-version.txt)
+        type: string
+        required: false
       revision:
         description: Revision for a draft release (leave empty for artifacts only)
         type: string
@@ -16,10 +20,28 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
+    outputs:
+      qt_version: ${{ steps.qt.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Select Qt version
+        id: qt
+        shell: pwsh
+        env:
+          REQUESTED_VERSION: ${{ inputs.qt_version }}
+        run: |
+          $version = "$env:REQUESTED_VERSION".Trim()
+          if (!$version) {
+            $version = (Get-Content qt-version.txt -Raw).Trim()
+          }
+          if ($version -notmatch '\A6\.[0-9]+\.[0-9]+\z') {
+            throw 'Enter a Qt 6 release version such as 6.12.1.'
+          }
+          Set-Content qt-version.txt $version
+          "version=$version" >> $env:GITHUB_OUTPUT
 
       - uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -71,11 +93,11 @@ jobs:
           path: dist
       - name: Create draft release
         env:
+          QT_VERSION: ${{ needs.build.outputs.qt_version }}
           GH_TOKEN: ${{ github.token }}
           REVISION: ${{ inputs.revision }}
         run: |
-          version=$(cat qt-version.txt)
-          tag="v${version}-r${REVISION}"
+          tag="v${QT_VERSION}-r${REVISION}"
           gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" \
-            --title "Qt $version for Windows x64 (revision $REVISION)" \
+            --title "Qt $QT_VERSION for Windows x64 (revision $REVISION)" \
             --notes "Release SDK built from $GITHUB_SHA."
