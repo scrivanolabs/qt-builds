@@ -1,0 +1,13 @@
+diff --git a/src/gui/text/windows/qwindowsfontdatabasebase.cpp b/src/gui/text/windows/qwindowsfontdatabasebase.cpp
+index dace379c..d88e6acd 100644
+--- a/src/gui/text/windows/qwindowsfontdatabasebase.cpp
++++ b/src/gui/text/windows/qwindowsfontdatabasebase.cpp
+@@ -337,7 +337,7 @@ namespace {
+         *fragmentContext = NULL;
+         const UINT64 size = UINT64(m_fontData.size());
+         if (fileOffset <= size && fragmentSize <= size - fileOffset) {
+-            *fragmentStart = m_fontData.data() + fileOffset;
++            *fragmentStart = m_fontData.constData() + fileOffset;
+             return S_OK;
+         } else {
+             *fragmentStart = NULL;
